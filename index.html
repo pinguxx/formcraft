@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FormCraft — Prompt-to-Live Form Builder (@wcomp/elementum)</title>
+  <link rel="stylesheet" href="/src/styles.css" />
+</head>
+<body>
+  <el-navbar sticky brand="FormCraft" badge="v0.11.0" badge-variant="primary">
+    <el-button id="cmd-btn" variant="ghost" size="sm">⌘K Commands</el-button>
+    <el-button id="export-btn" variant="secondary" size="sm">Export Code</el-button>
+    <el-theme-switch></el-theme-switch>
+  </el-navbar>
+
+  <main class="workspace">
+    <!-- Prompt Bar: Write the app as you go -->
+    <section class="prompt-band" aria-label="Form prompt">
+      <div class="prompt-header">
+        <div>
+          <h1 id="form-title">Client Onboarding Form</h1>
+          <p class="subtitle">Describe a form or type incremental edits like <code>add start date between 2026-01-01 and 2026-12-31</code> or <code>add country select</code>.</p>
+        </div>
+        <div class="starter-pills" role="group" aria-label="Starter templates">
+          <el-button size="sm" variant="ghost" data-template="onboarding">Onboarding</el-button>
+          <el-button size="sm" variant="ghost" data-template="bug">Bug Report</el-button>
+          <el-button size="sm" variant="ghost" data-template="rsvp">Event RSVP</el-button>
+          <el-button size="sm" variant="ghost" data-template="blank">Blank</el-button>
+        </div>
+      </div>
+
+      <el-prompt-input
+        id="prompt-bar"
+        placeholder="Describe fields to add or change (e.g. 'add budget select (10k, 25k, 50k), require email, add launch date')..."
+      ></el-prompt-input>
+    </section>
+
+    <!-- Main Workbench Grid -->
+    <div class="workbench-grid">
+      <!-- Left: Live Form Outline -->
+      <aside class="outline-pane" aria-label="Form outline">
+        <div class="pane-head">
+          <h2>Outline</h2>
+          <el-button id="add-field-btn" size="sm" variant="ghost">+ Field</el-button>
+        </div>
+        <el-tree-view id="outline-tree" aria-label="Form fields"></el-tree-view>
+      </aside>
+
+      <!-- Right: Live Form & Submissions Tabs -->
+      <section class="canvas-pane" aria-label="Live form workspace">
+        <el-tabs id="main-tabs" value="live">
+          <el-tab value="live" label="Live Form">
+            <div class="form-card">
+              <el-form id="live-form" novalidate>
+                <div id="fields-mount" class="fields-stack"></div>
+                <div class="form-actions">
+                  <el-button type="submit" variant="primary">Submit Entry</el-button>
+                  <el-button id="reset-form-btn" type="button" variant="ghost">Reset</el-button>
+                </div>
+              </el-form>
+            </div>
+          </el-tab>
+
+          <el-tab value="submissions" label="Submissions">
+            <div class="submissions-toolbar">
+              <el-input id="sub-filter" placeholder="Filter submissions..." aria-label="Filter submissions"></el-input>
+              <div class="toolbar-btns">
+                <el-button id="seed-5k-btn" size="sm" variant="secondary">Seed 5,000 Rows</el-button>
+                <el-button id="toggle-loading-btn" size="sm" variant="ghost">Simulate Loading</el-button>
+                <el-button id="clear-subs-btn" size="sm" variant="ghost">Clear</el-button>
+              </div>
+            </div>
+            <el-table id="subs-table" virtual row-height="44" selectable hover striped></el-table>
+          </el-tab>
+        </el-tabs>
+      </section>
+    </div>
+  </main>
+
+  <!-- Field Inspector Drawer -->
+  <el-drawer id="inspector-drawer" placement="right" title="Inspect Field">
+    <div id="inspector-body" class="inspector-form"></div>
+  </el-drawer>
+
+  <!-- Export Code Dialog (with nested Dropdown + Popover) -->
+  <el-dialog id="export-dialog" title="Export Live Form">
+    <div class="export-controls">
+      <el-dropdown id="export-format-dd">
+        <el-button slot="trigger" id="export-format-trig" variant="secondary" size="sm">Format: Vanilla HTML ▾</el-button>
+        <button role="menuitem" data-format="html">Vanilla HTML (Zero Build)</button>
+        <button role="menuitem" data-format="react">React (@wcomp/elementum/react)</button>
+        <button role="menuitem" data-format="vue">Vue 3 SFC</button>
+      </el-dropdown>
+
+      <el-popover id="export-tip-pop">
+        <el-button slot="trigger" variant="ghost" size="sm">Install Info</el-button>
+        <div class="popover-note">
+          Install <code>@wcomp/elementum@^0.11.0</code> or paste the 2-line CDN script directly into any HTML page.
+        </div>
+      </el-popover>
+
+      <el-button id="copy-code-btn" variant="primary" size="sm">Copy Snippet</el-button>
+    </div>
+    <el-code-block id="export-code" language="html"></el-code-block>
+  </el-dialog>
+
+  <!-- Command Palette with Nested Sub-Pages -->
+  <el-command id="cmd-palette" placeholder="Run a command, add a field, or load a template...">
+    <el-command-group heading="Workspace">
+      <el-command-item value="page:templates" shortcut="→">Load Template…</el-command-item>
+      <el-command-item value="page:add-field" shortcut="→">Add Field…</el-command-item>
+      <el-command-item value="action:export" shortcut="E">Export Code</el-command-item>
+      <el-command-item value="action:seed-5k">Seed 5,000 Submissions (Virtual Table)</el-command-item>
+    </el-command-group>
+
+    <el-command-group heading="Templates" data-page="templates">
+      <el-command-item value="tpl:onboarding" data-page="templates">Client Onboarding Form</el-command-item>
+      <el-command-item value="tpl:bug" data-page="templates">Bug Report &amp; Triage</el-command-item>
+      <el-command-item value="tpl:rsvp" data-page="templates">Event RSVP</el-command-item>
+      <el-command-item value="tpl:blank" data-page="templates">Blank Canvas</el-command-item>
+    </el-command-group>
+
+    <el-command-group heading="Add Field" data-page="add-field">
+      <el-command-item value="add:text" data-page="add-field">Text Input</el-command-item>
+      <el-command-item value="add:email" data-page="add-field">Email Input</el-command-item>
+      <el-command-item value="add:date" data-page="add-field">Datepicker (with min/max)</el-command-item>
+      <el-command-item value="add:select" data-page="add-field">Select Dropdown</el-command-item>
+      <el-command-item value="add:tags" data-page="add-field">Multi-Tag Autocomplete</el-command-item>
+      <el-command-item value="add:textarea" data-page="add-field">Long Text / Notes</el-command-item>
+      <el-command-item value="add:file" data-page="add-field">File Dropzone</el-command-item>
+      <el-command-item value="add:checkbox" data-page="add-field">Checkbox</el-command-item>
+    </el-command-group>
+  </el-command>
+
+  <el-toaster position="bottom-right"></el-toaster>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

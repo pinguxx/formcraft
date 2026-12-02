@@ -1,0 +1,117 @@
+function escAttr(s) {
+  return String(s ?? '').replace(/"/g, '&quot;');
+}
+
+function fieldToHtml(f) {
+  const req = f.required ? ' required' : '';
+  const ph = f.placeholder ? ` placeholder="${escAttr(f.placeholder)}"` : '';
+  if (f.type === 'date') {
+    const min = f.min ? ` min="${escAttr(f.min)}"` : '';
+    const max = f.max ? ` max="${escAttr(f.max)}"` : '';
+    return `  <label>${f.label}\n    <el-datepicker name="${f.name}"${min}${max}${req}></el-datepicker>\n  </label>`;
+  }
+  if (f.type === 'select') {
+    const opts = escAttr(JSON.stringify(f.options || []));
+    return `  <label>${f.label}\n    <el-select name="${f.name}" options="${opts}"${req}></el-select>\n  </label>`;
+  }
+  if (f.type === 'tags') {
+    const opts = escAttr(JSON.stringify(f.options || []));
+    return `  <label>${f.label}\n    <el-autocomplete name="${f.name}" multiple options="${opts}" placeholder="Type to add tags..."></el-autocomplete>\n  </label>`;
+  }
+  if (f.type === 'textarea') {
+    return `  <label>${f.label}\n    <el-textarea name="${f.name}"${ph}${req}></el-textarea>\n  </label>`;
+  }
+  if (f.type === 'file') {
+    return `  <label>${f.label}\n    <el-dropzone name="${f.name}"></el-dropzone>\n  </label>`;
+  }
+  if (f.type === 'checkbox') {
+    return `  <el-checkbox name="${f.name}"${req}>${f.label}</el-checkbox>`;
+  }
+  const inputType = f.type === 'email' ? ' type="email"' : '';
+  return `  <label>${f.label}\n    <el-input name="${f.name}"${inputType}${ph}${req}></el-input>\n  </label>`;
+}
+
+export function exportFormCode(schema, format = 'html') {
+  if (format === 'react') {
+    const imports = new Set(['ElForm', 'ElButton']);
+    const lines = schema.fields.map((f) => {
+      const req = f.required ? ' required' : '';
+      if (f.type === 'date') {
+        imports.add('ElDatepicker');
+        const min = f.min ? ` min="${f.min}"` : '';
+        const max = f.max ? ` max="${f.max}"` : '';
+        return `      <label>${f.label}<ElDatepicker name="${f.name}"${min}${max}${req} /></label>`;
+      }
+      if (f.type === 'select') {
+        imports.add('ElSelect');
+        return `      <label>${f.label}<ElSelect name="${f.name}" options={${JSON.stringify(f.options || [])}}${req} /></label>`;
+      }
+      if (f.type === 'tags') {
+        imports.add('ElAutocomplete');
+        return `      <label>${f.label}<ElAutocomplete name="${f.name}" multiple options={${JSON.stringify(f.options || [])}} /></label>`;
+      }
+      if (f.type === 'textarea') {
+        imports.add('ElTextarea');
+        return `      <label>${f.label}<ElTextarea name="${f.name}"${req} /></label>`;
+      }
+      if (f.type === 'file') {
+        imports.add('ElDropzone');
+        return `      <label>${f.label}<ElDropzone name="${f.name}" /></label>`;
+      }
+      if (f.type === 'checkbox') {
+        imports.add('ElCheckbox');
+        return `      <ElCheckbox name="${f.name}"${req}>${f.label}</ElCheckbox>`;
+      }
+      imports.add('ElInput');
+      return `      <label>${f.label}<ElInput name="${f.name}" type="${f.type === 'email' ? 'email' : 'text'}"${req} /></label>`;
+    });
+
+    return `import '@wcomp/elementum/tokens.css';
+import { ${Array.from(imports).join(', ')} } from '@wcomp/elementum/react';
+
+export function GeneratedForm() {
+  return (
+    <ElForm onSubmit={(e) => console.log(Object.fromEntries(e.currentTarget.toFormData()))}>
+      <h2>${schema.title}</h2>
+${lines.join('\n')}
+      <ElButton type="submit" variant="primary">Submit</ElButton>
+    </ElForm>
+  );
+}`;
+  }
+
+  if (format === 'vue') {
+    return `<script setup>
+import '@wcomp/elementum/tokens.css';
+import '@wcomp/elementum';
+function onSubmit(e) {
+  console.log(Object.fromEntries(e.currentTarget.toFormData()));
+}
+</script>
+
+<template>
+  <el-form @submit.prevent="onSubmit">
+    <h2>${schema.title}</h2>
+${schema.fields.map(fieldToHtml).join('\n')}
+    <el-button type="submit" variant="primary">Submit</el-button>
+  </el-form>
+</template>`;
+  }
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>${schema.title}</title>
+  <link rel="stylesheet" href="https://unpkg.com/@wcomp/elementum@0.11.0/src/tokens.css" />
+  <script type="module" src="https://unpkg.com/@wcomp/elementum@0.11.0"></script>
+</head>
+<body>
+  <el-form id="app-form">
+    <h2>${schema.title}</h2>
+${schema.fields.map(fieldToHtml).join('\n')}
+    <el-button type="submit" variant="primary">Submit</el-button>
+  </el-form>
+</body>
+</html>`;
+}
