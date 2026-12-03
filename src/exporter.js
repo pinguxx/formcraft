@@ -9,36 +9,60 @@ function tagToReactName(tag) {
     .join('');
 }
 
+function attrsToHtml(attrs = {}) {
+  let out = '';
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null || v === '' || v === false) continue;
+    if (v === true) out += ` ${k}`;
+    else out += ` ${k}="${escAttr(v)}"`;
+  }
+  return out;
+}
+
+function attrsToJsx(attrs = {}) {
+  let out = '';
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null || v === '' || v === false) continue;
+    const prop = k.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+    if (v === true) out += ` ${prop}`;
+    else if (typeof v === 'number') out += ` ${prop}={${v}}`;
+    else out += ` ${prop}="${escAttr(v)}"`;
+  }
+  return out;
+}
+
 function fieldToHtml(f) {
   const req = f.required ? ' required' : '';
-  const ph = f.placeholder ? ` placeholder="${escAttr(f.placeholder)}"` : '';
+  const ph = f.placeholder && !f.attrs?.placeholder ? ` placeholder="${escAttr(f.placeholder)}"` : '';
+  const extra = attrsToHtml(f.attrs);
   if (f.type === 'element' && f.tag) {
-    return `  <label>${f.label}\n    <${f.tag} name="${f.name}"${req}></${f.tag}>\n  </label>`;
+    const inner = f.content ? f.content : '';
+    return `  <label>${f.label}\n    <${f.tag} name="${f.name}"${req}${extra}>${inner}</${f.tag}>\n  </label>`;
   }
   if (f.type === 'date') {
-    const min = f.min ? ` min="${escAttr(f.min)}"` : '';
-    const max = f.max ? ` max="${escAttr(f.max)}"` : '';
-    return `  <label>${f.label}\n    <el-datepicker name="${f.name}"${min}${max}${req}></el-datepicker>\n  </label>`;
+    const min = f.min && !f.attrs?.min ? ` min="${escAttr(f.min)}"` : '';
+    const max = f.max && !f.attrs?.max ? ` max="${escAttr(f.max)}"` : '';
+    return `  <label>${f.label}\n    <el-datepicker name="${f.name}"${min}${max}${req}${extra}></el-datepicker>\n  </label>`;
   }
   if (f.type === 'select') {
     const opts = escAttr(JSON.stringify(f.options || []));
-    return `  <label>${f.label}\n    <el-select name="${f.name}" options="${opts}"${req}></el-select>\n  </label>`;
+    return `  <label>${f.label}\n    <el-select name="${f.name}" options="${opts}"${req}${extra}></el-select>\n  </label>`;
   }
   if (f.type === 'tags') {
     const opts = escAttr(JSON.stringify(f.options || []));
-    return `  <label>${f.label}\n    <el-autocomplete name="${f.name}" multiple options="${opts}" placeholder="Type to add tags..."></el-autocomplete>\n  </label>`;
+    return `  <label>${f.label}\n    <el-autocomplete name="${f.name}" multiple options="${opts}" placeholder="Type to add tags..."${extra}></el-autocomplete>\n  </label>`;
   }
   if (f.type === 'textarea') {
-    return `  <label>${f.label}\n    <el-textarea name="${f.name}"${ph}${req}></el-textarea>\n  </label>`;
+    return `  <label>${f.label}\n    <el-textarea name="${f.name}"${ph}${req}${extra}></el-textarea>\n  </label>`;
   }
   if (f.type === 'file') {
-    return `  <label>${f.label}\n    <el-dropzone name="${f.name}"></el-dropzone>\n  </label>`;
+    return `  <label>${f.label}\n    <el-dropzone name="${f.name}"${extra}></el-dropzone>\n  </label>`;
   }
   if (f.type === 'checkbox') {
-    return `  <el-checkbox name="${f.name}"${req}>${f.label}</el-checkbox>`;
+    return `  <el-checkbox name="${f.name}"${req}${extra}>${f.label}</el-checkbox>`;
   }
-  const inputType = f.type === 'email' ? ' type="email"' : '';
-  return `  <label>${f.label}\n    <el-input name="${f.name}"${inputType}${ph}${req}></el-input>\n  </label>`;
+  const inputType = f.type === 'email' && !f.attrs?.type ? ' type="email"' : '';
+  return `  <label>${f.label}\n    <el-input name="${f.name}"${inputType}${ph}${req}${extra}></el-input>\n  </label>`;
 }
 
 export function exportFormCode(schema, format = 'html') {
@@ -46,39 +70,42 @@ export function exportFormCode(schema, format = 'html') {
     const imports = new Set(['ElForm', 'ElButton']);
     const lines = schema.fields.map((f) => {
       const req = f.required ? ' required' : '';
+      const extra = attrsToJsx(f.attrs);
       if (f.type === 'element' && f.tag) {
         const comp = tagToReactName(f.tag);
         imports.add(comp);
-        return `      <label>${f.label}<${comp} name="${f.name}"${req} /></label>`;
+        return f.content
+          ? `      <label>${f.label}<${comp} name="${f.name}"${req}${extra}>${f.content}</${comp}></label>`
+          : `      <label>${f.label}<${comp} name="${f.name}"${req}${extra} /></label>`;
       }
       if (f.type === 'date') {
         imports.add('ElDatepicker');
-        const min = f.min ? ` min="${f.min}"` : '';
-        const max = f.max ? ` max="${f.max}"` : '';
-        return `      <label>${f.label}<ElDatepicker name="${f.name}"${min}${max}${req} /></label>`;
+        const min = f.min && !f.attrs?.min ? ` min="${f.min}"` : '';
+        const max = f.max && !f.attrs?.max ? ` max="${f.max}"` : '';
+        return `      <label>${f.label}<ElDatepicker name="${f.name}"${min}${max}${req}${extra} /></label>`;
       }
       if (f.type === 'select') {
         imports.add('ElSelect');
-        return `      <label>${f.label}<ElSelect name="${f.name}" options={${JSON.stringify(f.options || [])}}${req} /></label>`;
+        return `      <label>${f.label}<ElSelect name="${f.name}" options={${JSON.stringify(f.options || [])}}${req}${extra} /></label>`;
       }
       if (f.type === 'tags') {
         imports.add('ElAutocomplete');
-        return `      <label>${f.label}<ElAutocomplete name="${f.name}" multiple options={${JSON.stringify(f.options || [])}} /></label>`;
+        return `      <label>${f.label}<ElAutocomplete name="${f.name}" multiple options={${JSON.stringify(f.options || [])}}${extra} /></label>`;
       }
       if (f.type === 'textarea') {
         imports.add('ElTextarea');
-        return `      <label>${f.label}<ElTextarea name="${f.name}"${req} /></label>`;
+        return `      <label>${f.label}<ElTextarea name="${f.name}"${req}${extra} /></label>`;
       }
       if (f.type === 'file') {
         imports.add('ElDropzone');
-        return `      <label>${f.label}<ElDropzone name="${f.name}" /></label>`;
+        return `      <label>${f.label}<ElDropzone name="${f.name}"${extra} /></label>`;
       }
       if (f.type === 'checkbox') {
         imports.add('ElCheckbox');
-        return `      <ElCheckbox name="${f.name}"${req}>${f.label}</ElCheckbox>`;
+        return `      <ElCheckbox name="${f.name}"${req}${extra}>${f.label}</ElCheckbox>`;
       }
       imports.add('ElInput');
-      return `      <label>${f.label}<ElInput name="${f.name}" type="${f.type === 'email' ? 'email' : 'text'}"${req} /></label>`;
+      return `      <label>${f.label}<ElInput name="${f.name}" type="${f.attrs?.type || (f.type === 'email' ? 'email' : 'text')}"${req}${extra} /></label>`;
     });
 
     return `import '@wcomp/elementum/tokens.css';

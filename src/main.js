@@ -25,6 +25,7 @@ import '@wcomp/elementum/components/el-command.js';
 import { toast } from '@wcomp/elementum/components/el-toast.js';
 import { TEMPLATES, applyPromptToSchema } from './parser.js';
 import { exportFormCode } from './exporter.js';
+import { getFieldTag, getComponentSchema, parseAttrControl } from './schema-inspector.js';
 
 const STORAGE_SCHEMA = 'formcraft:schema:v1';
 const STORAGE_SUBS = 'formcraft:subs:v1';
@@ -152,6 +153,18 @@ function createFieldControl(field) {
 
   el.setAttribute('name', field.name);
   if (field.required) el.setAttribute('required', '');
+  if (field.content) el.textContent = field.content;
+  if (field.attrs && typeof field.attrs === 'object') {
+    for (const [k, v] of Object.entries(field.attrs)) {
+      if (v === undefined || v === null || v === '' || v === false) {
+        el.removeAttribute(k);
+      } else if (v === true) {
+        el.setAttribute(k, '');
+      } else {
+        el.setAttribute(k, String(v));
+      }
+    }
+  }
   return el;
 }
 
@@ -162,7 +175,7 @@ function renderForm() {
   if (schema.fields.length === 0) {
     const empty = document.createElement('el-empty-state');
     empty.setAttribute('heading', 'No fields yet');
-    empty.setAttribute('description', 'Type a prompt above like "add company name, start date, plan select (Starter, Pro)" or press ⌘K.');
+    empty.setAttribute('description', 'Type a prompt above like "el-input for name, el-rating for score, add start date" or press ⌘K.');
     fieldsMount.appendChild(empty);
     return;
   }
@@ -218,50 +231,203 @@ function renderAll() {
   saveState();
 }
 
-function openInspector(fieldId) {
+async function openInspector(fieldId) {
   const field = schema.fields.find((f) => f.id === fieldId);
   if (!field) return;
   inspectingFieldId = fieldId;
-  inspectorBody.innerHTML = `
-    <label>Label<el-input id="ins-label" value="${field.label}"></el-input></label>
-    <label>Field Name<el-input id="ins-name" value="${field.name}"></el-input></label>
-    <el-switch id="ins-req" ${field.required ? 'checked' : ''}>Required field</el-switch>
-    ${field.type === 'date' ? `
-      <label>Min Date (YYYY-MM-DD)<el-input id="ins-min" value="${field.min || ''}"></el-input></label>
-      <label>Max Date (YYYY-MM-DD)<el-input id="ins-max" value="${field.max || ''}"></el-input></label>
-    ` : ''}
-    ${field.type === 'select' || field.type === 'tags' ? `
-      <label>Options (comma-separated)<el-input id="ins-opts" value="${(field.options || []).join(', ')}"></el-input></label>
-    ` : ''}
-    <div style="display:flex; gap:8px; margin-top:8px;">
-      <el-button id="ins-save" variant="primary" size="sm">Apply</el-button>
-      <el-button id="ins-delete" variant="danger" size="sm">Delete Field</el-button>
-    </div>
-  `;
 
-  inspectorBody.querySelector('#ins-save').addEventListener('click', () => {
+  const tag = getFieldTag(field);
+  const compSchema = await getComponentSchema(tag);
+
+  inspectorBody.innerHTML = '';
+
+  // 1. Component Meta Header (<el-*> tag + CEM description)
+  const meta = document.createElement('div');
+  meta.className = 'inspector-meta';
+  const tagBadge = document.createElement('div');
+  tagBadge.className = 'inspector-tag';
+  tagBadge.textContent = `<${tag}>`;
+  meta.appendChild(tagBadge);
+  if (compSchema.description) {
+    const desc = document.createElement('p');
+    desc.className = 'inspector-desc';
+    desc.textContent = compSchema.description;
+    meta.appendChild(desc);
+  }
+  inspectorBody.appendChild(meta);
+
+  // Helper to build labeled inspector rows
+  const addRow = (labelText, controlEl, helpText = '') => {
+    const wrap = document.createElement('label');
+    wrap.className = 'inspector-field';
+    const titleSpan = document.createElement('span');
+    titleSpan.textContent = labelText;
+    wrap.appendChild(titleSpan);
+    wrap.appendChild(controlEl);
+    if (helpText) {
+      const help = document.createElement('span');
+      help.className = 'inspector-help';
+      help.textContent = helpText;
+      wrap.appendChild(help);
+    }
+    inspectorBody.appendChild(wrap);
+  };
+
+  // 2. Core Field Basics
+  const labelInput = document.createElement('el-input');
+  labelInput.setAttribute('value', field.label || '');
+  addRow('Label', labelInput);
+
+  const nameInput = document.createElement('el-input');
+  nameInput.setAttribute('value', field.name || '');
+  addRow('Field Name', nameInput);
+
+  const reqSwitch = document.createElement('el-switch');
+  if (field.required) reqSwitch.setAttribute('checked', '');
+  reqSwitch.textContent = 'Required field';
+  inspectorBody.appendChild(reqSwitch);
+
+  let optsInput = null;
+  if (field.type === 'select' || field.type === 'tags') {
+    optsInput = document.createElement('el-input');
+    optsInput.setAttribute('value', (field.options || []).join(', '));
+    addRow('Options (comma-separated)', optsInput);
+  }
+
+  let contentInput = null;
+  if (field.type === 'element' || field.type === 'checkbox') {
+    contentInput = document.createElement('el-input');
+    contentInput.setAttribute('value', field.content ?? '');
+    contentInput.setAttribute('placeholder', 'Optional slotted text...');
+    addRow('Text Content (slot)', contentInput);
+  }
+
+  // 3. Dynamic CEM Attributes for <tag>
+  const skipAttrs = new Set(['name', 'required', 'options']);
+  const cemAttrs = (compSchema.attributes || []).filter((a) => !skipAttrs.has(a.name));
+  const attrEditors = [];
+
+  if (cemAttrs.length > 0) {
+    const secTitle = document.createElement('div');
+    secTitle.className = 'inspector-section-title';
+    secTitle.textContent = `Attributes (${cemAttrs.length})`;
+    inspectorBody.appendChild(secTitle);
+
+    for (const attr of cemAttrs) {
+      const ctrl = parseAttrControl(attr);
+      const existing =
+        field.attrs?.[attr.name] ??
+        (attr.name === 'min' ? field.min : undefined) ??
+        (attr.name === 'max' ? field.max : undefined) ??
+        (attr.name === 'placeholder' ? field.placeholder : undefined) ??
+        (attr.name === 'type' && field.type === 'email' ? 'email' : undefined);
+
+      if (ctrl.kind === 'boolean') {
+        const sw = document.createElement('el-switch');
+        const checked = existing !== undefined ? Boolean(existing) : ctrl.defaultValue;
+        if (checked) sw.setAttribute('checked', '');
+        sw.textContent = attr.name;
+        inspectorBody.appendChild(sw);
+        if (attr.description) {
+          const help = document.createElement('span');
+          help.className = 'inspector-help';
+          help.textContent = attr.description;
+          inspectorBody.appendChild(help);
+        }
+        attrEditors.push({ name: attr.name, kind: 'boolean', el: sw, defaultValue: ctrl.defaultValue });
+      } else if (ctrl.kind === 'enum') {
+        const sel = document.createElement('el-select');
+        sel.setAttribute('options', JSON.stringify(ctrl.options));
+        sel.setAttribute('value', existing != null && existing !== '' ? String(existing) : ctrl.defaultValue);
+        addRow(attr.name, sel, attr.description || '');
+        attrEditors.push({ name: attr.name, kind: 'enum', el: sel, defaultValue: ctrl.defaultValue });
+      } else {
+        const inp = document.createElement('el-input');
+        if (ctrl.kind === 'number') inp.setAttribute('type', 'number');
+        inp.setAttribute('value', existing != null ? String(existing) : '');
+        if (ctrl.defaultValue) inp.setAttribute('placeholder', `Default: ${ctrl.defaultValue}`);
+        addRow(attr.name, inp, attr.description || '');
+        attrEditors.push({ name: attr.name, kind: ctrl.kind, el: inp, defaultValue: ctrl.defaultValue });
+      }
+    }
+  }
+
+  // 4. Events emitted by <tag>
+  if (compSchema.events.length > 0) {
+    const evTitle = document.createElement('div');
+    evTitle.className = 'inspector-section-title';
+    evTitle.textContent = `Events (${compSchema.events.length})`;
+    inspectorBody.appendChild(evTitle);
+
+    const evWrap = document.createElement('div');
+    evWrap.className = 'inspector-events';
+    for (const ev of compSchema.events) {
+      const pill = document.createElement('span');
+      pill.className = 'inspector-event-pill';
+      pill.textContent = ev.name;
+      if (ev.description) pill.title = ev.description;
+      evWrap.appendChild(pill);
+    }
+    inspectorBody.appendChild(evWrap);
+  }
+
+  // 5. Actions
+  const actions = document.createElement('div');
+  actions.style.cssText = 'display:flex; gap:8px; margin-top:12px;';
+
+  const saveBtn = document.createElement('el-button');
+  saveBtn.setAttribute('variant', 'primary');
+  saveBtn.setAttribute('size', 'sm');
+  saveBtn.textContent = 'Apply';
+  saveBtn.addEventListener('click', () => {
     const f = schema.fields.find((x) => x.id === inspectingFieldId);
     if (!f) return;
-    f.label = inspectorBody.querySelector('#ins-label').value.value || f.label;
-    f.name = inspectorBody.querySelector('#ins-name').value.value || f.name;
-    f.required = Boolean(inspectorBody.querySelector('#ins-req').checked.value);
-    const minEl = inspectorBody.querySelector('#ins-min');
-    const maxEl = inspectorBody.querySelector('#ins-max');
-    if (minEl) f.min = minEl.value.value || undefined;
-    if (maxEl) f.max = maxEl.value.value || undefined;
-    const optsEl = inspectorBody.querySelector('#ins-opts');
-    if (optsEl) f.options = optsEl.value.value.split(',').map((s) => s.trim()).filter(Boolean);
+    f.label = labelInput.value?.value || f.label;
+    f.name = nameInput.value?.value || f.name;
+    f.required = Boolean(reqSwitch.checked?.value);
+    if (optsInput) {
+      f.options = (optsInput.value?.value || '').split(',').map((s) => s.trim()).filter(Boolean);
+    }
+    if (contentInput) {
+      f.content = contentInput.value?.value || undefined;
+    }
+
+    const nextAttrs = {};
+    for (const ed of attrEditors) {
+      if (ed.kind === 'boolean') {
+        const val = Boolean(ed.el.checked?.value);
+        if (val !== ed.defaultValue) nextAttrs[ed.name] = val;
+      } else {
+        const val = ed.el.value?.value ?? '';
+        if (val !== '' && val !== ed.defaultValue) {
+          nextAttrs[ed.name] = ed.kind === 'number' ? Number(val) : val;
+        }
+        if (ed.name === 'min') f.min = val || undefined;
+        if (ed.name === 'max') f.max = val || undefined;
+        if (ed.name === 'placeholder') f.placeholder = val || undefined;
+      }
+    }
+    f.attrs = Object.keys(nextAttrs).length > 0 ? nextAttrs : undefined;
+
     renderAll();
     inspectorDrawer.close();
     toast.success(`Updated "${f.label}"`);
   });
 
-  inspectorBody.querySelector('#ins-delete').addEventListener('click', () => {
+  const delBtn = document.createElement('el-button');
+  delBtn.setAttribute('variant', 'danger');
+  delBtn.setAttribute('size', 'sm');
+  delBtn.textContent = 'Delete Field';
+  delBtn.addEventListener('click', () => {
     schema.fields = schema.fields.filter((x) => x.id !== inspectingFieldId);
     renderAll();
     inspectorDrawer.close();
     toast.info('Field removed');
   });
+
+  actions.appendChild(saveBtn);
+  actions.appendChild(delBtn);
+  inspectorBody.appendChild(actions);
 
   inspectorDrawer.show();
 }
