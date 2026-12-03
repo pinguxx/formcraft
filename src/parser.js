@@ -114,7 +114,36 @@ export function applyPromptToSchema(current, rawPrompt) {
       continue;
     }
 
-    // 3. Toggle required / optional
+    // 3. Move field (move X up / down / to top / to bottom / before Y / after Y)
+    const moveMatch = /^move\s+(.+?)\s+(up|down|to\s+top|to\s+bottom|before\s+.+|after\s+.+)$/i.exec(clause);
+    if (moveMatch) {
+      const target = moveMatch[1].trim().toLowerCase();
+      const dir = moveMatch[2].trim().toLowerCase();
+      const idx = fields.findIndex(
+        (f) => f.label.toLowerCase().includes(target) || f.name.toLowerCase().includes(target)
+      );
+      if (idx !== -1) {
+        const [item] = fields.splice(idx, 1);
+        let nextIdx = idx;
+        if (dir === 'up') nextIdx = Math.max(0, idx - 1);
+        else if (dir === 'down') nextIdx = Math.min(fields.length, idx + 1);
+        else if (dir === 'to top') nextIdx = 0;
+        else if (dir === 'to bottom') nextIdx = fields.length;
+        else if (dir.startsWith('before ') || dir.startsWith('after ')) {
+          const isAfter = dir.startsWith('after ');
+          const anchor = dir.replace(/^(?:before|after)\s+/, '').trim();
+          const aIdx = fields.findIndex(
+            (f) => f.label.toLowerCase().includes(anchor) || f.name.toLowerCase().includes(anchor)
+          );
+          nextIdx = aIdx === -1 ? idx : aIdx + (isAfter ? 1 : 0);
+        }
+        fields.splice(nextIdx, 0, item);
+        actions.push(`moved "${item.label}" ${dir}`);
+      }
+      continue;
+    }
+
+    // 4. Toggle required / optional
     const reqMatch = /^(require|make\s+required|optional|make\s+optional)\s+(.+)$/i.exec(clause);
     if (reqMatch) {
       const isReq = !reqMatch[1].toLowerCase().includes('optional');
@@ -129,8 +158,25 @@ export function applyPromptToSchema(current, rawPrompt) {
       continue;
     }
 
-    // 4. Add field or arbitrary <el-*> component
-    const stripped = clause.replace(/^(?:add|include|with|create|insert)\s+(?:a\s+|an\s+)?/i, '').trim();
+    // 5. Add field or arbitrary <el-*> component (with optional "before X" / "after X" / "at top")
+    let insertAt = null;
+    let workingClause = clause;
+    const posMatch = /\s+(before|after)\s+([a-z0-9 _-]+)$/i.exec(workingClause);
+    if (posMatch) {
+      const anchor = posMatch[2].trim().toLowerCase();
+      const aIdx = fields.findIndex(
+        (f) => f.label.toLowerCase().includes(anchor) || f.name.toLowerCase().includes(anchor)
+      );
+      if (aIdx !== -1) {
+        insertAt = aIdx + (posMatch[1].toLowerCase() === 'after' ? 1 : 0);
+        workingClause = workingClause.slice(0, posMatch.index).trim();
+      }
+    } else if (/\s+(?:at\s+top|at\s+the\s+top|first)$/i.test(workingClause)) {
+      insertAt = 0;
+      workingClause = workingClause.replace(/\s+(?:at\s+top|at\s+the\s+top|first)$/i, '').trim();
+    }
+
+    const stripped = workingClause.replace(/^(?:add|include|with|create|insert)\s+(?:a\s+|an\s+)?/i, '').trim();
     const required = /\brequired\b/i.test(stripped);
 
     // Extract explicit <el-*> tag first (before stripping keywords like "input" or "select")
@@ -248,7 +294,7 @@ export function applyPromptToSchema(current, rawPrompt) {
       name = `${baseName}_${suffix++}`;
     }
 
-    fields.push({
+    const newField = {
       id: name,
       name,
       label,
@@ -260,7 +306,12 @@ export function applyPromptToSchema(current, rawPrompt) {
       max: max || undefined,
       options,
       placeholder: type === 'email' ? 'name@company.com' : type === 'text' ? `Enter ${label.toLowerCase()}...` : undefined,
-    });
+    };
+    if (insertAt !== null) {
+      fields.splice(insertAt, 0, newField);
+    } else {
+      fields.push(newField);
+    }
     actions.push(`added ${label} (${matchedSource?.kind === 'remote' ? `live API: ${matchedSource.name}` : tag || type})`);
   }
 

@@ -119,11 +119,40 @@ body {
   background: var(--el-surface-muted, #f8fafc);
 }
 
+.field-row[data-dragging] {
+  opacity: 0.5;
+}
+
+.field-row[data-drop-target] {
+  border-color: var(--el-color-primary, #2563eb);
+  box-shadow: 0 -2px 0 0 var(--el-color-primary, #2563eb);
+}
+
 .field-row-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.field-row-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.drag-handle {
+  cursor: grab;
+  color: var(--el-text-muted, #64748b);
+  font-size: 0.875rem;
+  user-select: none;
+  padding: 0 2px;
+}
+
+.field-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .field-row-head label {

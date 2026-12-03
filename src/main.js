@@ -24,6 +24,7 @@ import '@wcomp/elementum/components/el-code-block.js';
 import '@wcomp/elementum/components/el-command.js';
 import '@wcomp/elementum/components/el-badge.js';
 import { toast } from '@wcomp/elementum/components/el-toast.js';
+import { createReorderBehavior } from '@wcomp/elementum/behaviors';
 import { TEMPLATES, applyPromptToSchema } from './parser.js';
 import { exportFormCode } from './exporter.js';
 import { getFieldTag, getComponentSchema, parseAttrControl } from './schema-inspector.js';
@@ -172,7 +173,23 @@ function createFieldControl(field) {
   return el;
 }
 
+let disposeReorder = null;
+let pendingInsertIndex = null;
+
+function moveField(fromIdx, toIdx) {
+  if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || toIdx >= schema.fields.length) return;
+  const next = [...schema.fields];
+  const [moved] = next.splice(fromIdx, 1);
+  next.splice(toIdx, 0, moved);
+  schema.fields = next;
+  renderAll();
+}
+
 function renderForm() {
+  if (disposeReorder) {
+    disposeReorder();
+    disposeReorder = null;
+  }
   titleEl.textContent = schema.title;
   fieldsMount.innerHTML = '';
 
@@ -184,12 +201,23 @@ function renderForm() {
     return;
   }
 
-  for (const field of schema.fields) {
+  schema.fields.forEach((field, idx) => {
     const row = document.createElement('div');
     row.className = 'field-row';
+    row.setAttribute('draggable', 'true');
+    row.dataset.fieldId = field.id;
 
     const head = document.createElement('div');
     head.className = 'field-row-head';
+
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'field-row-title';
+
+    const handle = document.createElement('span');
+    handle.className = 'drag-handle';
+    handle.textContent = '⋮⋮';
+    handle.title = 'Drag to reorder';
+    handle.setAttribute('aria-hidden', 'true');
 
     const label = document.createElement('label');
     label.textContent = field.label;
@@ -200,6 +228,43 @@ function renderForm() {
       label.appendChild(star);
     }
 
+    titleWrap.appendChild(handle);
+    titleWrap.appendChild(label);
+
+    const actions = document.createElement('div');
+    actions.className = 'field-row-actions';
+
+    const upBtn = document.createElement('el-button');
+    upBtn.setAttribute('size', 'sm');
+    upBtn.setAttribute('variant', 'ghost');
+    upBtn.setAttribute('type', 'button');
+    upBtn.setAttribute('aria-label', `Move ${field.label} up`);
+    if (idx === 0) upBtn.setAttribute('disabled', '');
+    upBtn.textContent = '↑';
+    upBtn.addEventListener('click', () => moveField(idx, idx - 1));
+
+    const downBtn = document.createElement('el-button');
+    downBtn.setAttribute('size', 'sm');
+    downBtn.setAttribute('variant', 'ghost');
+    downBtn.setAttribute('type', 'button');
+    downBtn.setAttribute('aria-label', `Move ${field.label} down`);
+    if (idx === schema.fields.length - 1) downBtn.setAttribute('disabled', '');
+    downBtn.textContent = '↓';
+    downBtn.addEventListener('click', () => moveField(idx, idx + 1));
+
+    const insertBtn = document.createElement('el-button');
+    insertBtn.setAttribute('size', 'sm');
+    insertBtn.setAttribute('variant', 'ghost');
+    insertBtn.setAttribute('type', 'button');
+    insertBtn.setAttribute('aria-label', `Insert field after ${field.label}`);
+    insertBtn.title = 'Insert field below';
+    insertBtn.textContent = '+';
+    insertBtn.addEventListener('click', () => {
+      pendingInsertIndex = idx + 1;
+      cmdPalette.show();
+      cmdPalette.pushPage('add-field');
+    });
+
     const editBtn = document.createElement('el-button');
     editBtn.setAttribute('size', 'sm');
     editBtn.setAttribute('variant', 'ghost');
@@ -207,12 +272,26 @@ function renderForm() {
     editBtn.textContent = 'Edit';
     editBtn.addEventListener('click', () => openInspector(field.id));
 
-    head.appendChild(label);
-    head.appendChild(editBtn);
+    actions.appendChild(upBtn);
+    actions.appendChild(downBtn);
+    actions.appendChild(insertBtn);
+    actions.appendChild(editBtn);
+
+    head.appendChild(titleWrap);
+    head.appendChild(actions);
     row.appendChild(head);
     row.appendChild(createFieldControl(field));
     fieldsMount.appendChild(row);
-  }
+  });
+
+  disposeReorder = createReorderBehavior(fieldsMount, {
+    getItems: () => Array.from(fieldsMount.querySelectorAll('.field-row')),
+    orientation: 'vertical',
+    onReorder: ({ fromIndex, toIndex }) => {
+      moveField(fromIndex, toIndex);
+      toast.info('Reordered field');
+    },
+  });
 }
 
 function renderSubmissions() {
@@ -467,7 +546,7 @@ function refreshExportModal() {
   exportCode.textContent = exportFormCode(schema, exportFormat);
 }
 
-// 1. Prompt bar: write the form as you go
+// 1. Prompt bar: write the form as you go (keep prompt text so users can refine it)
 promptBar.addEventListener('submit', (e) => {
   const text = e.detail?.value || promptBar.value?.value || '';
   if (!text.trim()) return;
@@ -475,6 +554,11 @@ promptBar.addEventListener('submit', (e) => {
   schema = next;
   renderAll();
   toast.success(`Updated form: ${summary}`);
+  requestAnimationFrame(() => {
+    if (promptBar.value) promptBar.value.value = text;
+    const ta = promptBar.shadowRoot?.querySelector('textarea');
+    if (ta) ta.value = text;
+  });
 });
 
 // 2. Starter template pills
@@ -586,7 +670,13 @@ cmdPalette.addEventListener('select', (e) => {
     toast.info(`Loaded ${schema.title}`);
   } else if (val.startsWith('add:')) {
     const type = val.slice(4);
+    const prevLen = schema.fields.length;
     const { schema: next, summary } = applyPromptToSchema(schema, `add ${type}`);
+    if (pendingInsertIndex !== null && next.fields.length === prevLen + 1) {
+      const added = next.fields.pop();
+      next.fields.splice(Math.min(pendingInsertIndex, next.fields.length), 0, added);
+    }
+    pendingInsertIndex = null;
     schema = next;
     renderAll();
     toast.success(`Updated form: ${summary}`);
