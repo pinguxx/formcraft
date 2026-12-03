@@ -155,8 +155,8 @@ ${schema.fields.map(fieldToHtml).join('\n')}
 <head>
   <meta charset="UTF-8" />
   <title>${schema.title}</title>
-  <link rel="stylesheet" href="https://unpkg.com/@wcomp/elementum@0.11.0/src/tokens.css" />
-  <script type="module" src="https://unpkg.com/@wcomp/elementum@0.11.0"></script>
+  <link rel="stylesheet" href="https://unpkg.com/@wcomp/elementum@0.12.0/src/tokens.css" />
+  <script type="module" src="https://unpkg.com/@wcomp/elementum@0.12.0"></script>
 </head>
 <body>
   <el-form id="app-form">

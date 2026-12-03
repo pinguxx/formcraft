@@ -2,7 +2,7 @@
 
 **[Live Demo →](https://pinguxx.github.io/formcraft/)**
 
-A zero-backend, **prompt-to-live form & intake builder** that assembles a real, validated form as you type — built as a real-world dogfooding app on [`@wcomp/elementum@^0.11.0`](https://github.com/pinguxx/Elementum).
+A zero-backend, **prompt-to-live form & intake builder** that assembles a real, validated form as you type — built as a real-world dogfooding app on [`@wcomp/elementum@^0.12.0`](https://github.com/pinguxx/Elementum).
 
 ## What It Exercises in `@wcomp/elementum`
 - **`<el-prompt-input>`**: Incremental natural-language form editing with CJK IME composition guards.

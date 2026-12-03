@@ -9,7 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@wcomp/elementum": "^0.11.0"
+    "@wcomp/elementum": "^0.12.0"
   },
   "devDependencies": {
     "vite": "^6.2.0"

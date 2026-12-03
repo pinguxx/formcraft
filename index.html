@@ -121,18 +121,22 @@ renderA2UI(document.getElementById('workspace'), agentPayload);</el-code-block>
 
               <div class="guide-card">
                 <div class="guide-card-head">
-                  <h4>3. Expose Your Form as a Browser Tool (WebMCP)</h4>
-                  <el-badge variant="success">Browser-native</el-badge>
+                  <h4>3. Expose Your Form as a Browser Tool (WebMCP + Batch + Undo)</h4>
+                  <el-badge variant="success">v0.12.0</el-badge>
                 </div>
-                <p class="subtitle">Add <code>toolname</code> and <code>tooldescription</code> to any <code>&lt;el-form&gt;</code> so browser agents can discover and submit it directly:</p>
+                <p class="subtitle">Use <code>createAgentSession()</code> for 2-call batch <code>act({ steps })</code>, declarative <code>data-agent-confirm</code> HITL approvals, and 1-click Undo:</p>
                 <el-code-block language="html">&lt;el-form toolname="create_onboarding" tooldescription="Submit client onboarding"&gt;
   &lt;el-input name="company" required&gt;&lt;/el-input&gt;
   &lt;el-datepicker name="start_date" min="2026-01-01" max="2026-12-31"&gt;&lt;/el-datepicker&gt;
-  &lt;el-button type="submit" variant="primary"&gt;Submit&lt;/el-button&gt;
+  &lt;el-button type="submit" variant="primary" data-agent-confirm="Submit onboarding?"&gt;Submit&lt;/el-button&gt;
 &lt;/el-form&gt;
 &lt;script type="module"&gt;
-  import { registerWebMCP } from '@wcomp/elementum/agent';
-  registerWebMCP(document.body);
+  import { createAgentSession } from '@wcomp/elementum/agent';
+  const session = createAgentSession(document.body, {
+    confirmDialog: document.querySelector('el-alert-dialog'),
+    toaster: document.querySelector('el-toaster'),
+  });
+  session.registerWebMCP();
 &lt;/script&gt;</el-code-block>
               </div>
             </div>
@@ -160,7 +164,7 @@ renderA2UI(document.getElementById('workspace'), agentPayload);</el-code-block>
       <el-popover id="export-tip-pop">
         <el-button slot="trigger" variant="ghost" size="sm">Install Info</el-button>
         <div class="popover-note">
-          Install <code>@wcomp/elementum@^0.11.0</code> or paste the 2-line CDN script directly into any HTML page.
+          Install <code>@wcomp/elementum@^0.12.0</code> or paste the 2-line CDN script directly into any HTML page.
         </div>
       </el-popover>
 
