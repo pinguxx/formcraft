@@ -33,6 +33,24 @@ export const TEMPLATES = {
       { id: 'plus_one', name: 'plus_one', label: 'Bringing a guest', type: 'checkbox' },
     ],
   },
+  enterprise: {
+    title: 'Enterprise Release & Security Intake',
+    fields: [
+      { id: 'compliance_note', name: 'compliance_note', label: 'SOC2 Pre-Release Check', type: 'element', tag: 'el-callout', content: 'All Tier 0/1 releases require a target deploy window, GitHub repo link, and MFA sign-off code.', attrs: { variant: 'info' } },
+      { id: 'release_name', name: 'release_name', label: 'Release Name', type: 'text', placeholder: 'v2.4.0 — Payments Cutover', required: true },
+      { id: 'owner_email', name: 'owner_email', label: 'Security Owner Email', type: 'email', placeholder: 'secops@company.com', required: true },
+      { id: 'deploy_date', name: 'deploy_date', label: 'Target Deploy Date', type: 'date', min: '2026-01-01', max: '2026-12-31', required: true },
+      { id: 'risk_tier', name: 'risk_tier', label: 'Risk Tier', type: 'select', options: ['Tier 0 — Critical', 'Tier 1 — High', 'Tier 2 — Standard', 'Tier 3 — Low'], required: true },
+      { id: 'github_repos', name: 'github_repos', label: 'Affected GitHub Repositories', type: 'tags', attrs: { url: 'https://api.github.com/search/repositories', 'query-param': 'q', 'label-key': 'full_name', 'value-key': 'html_url' } },
+      { id: 'rollout_pct', name: 'rollout_pct', label: 'Canary Rollout %', type: 'element', tag: 'el-slider', attrs: { min: 0, max: 100, value: 25 } },
+      { id: 'confidence', name: 'confidence', label: 'Readiness Confidence', type: 'element', tag: 'el-rating', attrs: { max: 5, value: 4 } },
+      { id: 'mfa_code', name: 'mfa_code', label: 'Approval MFA Code', type: 'element', tag: 'el-otp-input', attrs: { length: 6 } },
+      { id: 'audit_pdf', name: 'audit_pdf', label: 'Pen-Test / Audit Report', type: 'file' },
+      { id: 'sla_dialog', name: 'sla_dialog', label: 'Review Rollback & SLA Modal', type: 'dialog', attrs: { title: 'Rollback & Incident SLA' }, content: 'If p99 latency exceeds 250ms or error rate exceeds 0.5% within 15 minutes of canary cutover, automated rollback must be triggered immediately.' },
+      { id: 'dry_run_toast', name: 'dry_run_toast', label: 'Fire Dry-Run Approval Toast', type: 'toast', attrs: { variant: 'success', title: 'Dry-run passed', description: 'All 4 pre-flight security checks succeeded.' } },
+      { id: 'attestation', name: 'attestation', label: 'I confirm rollback playbooks are verified', type: 'checkbox', required: true },
+    ],
+  },
   blank: {
     title: 'Dynamic Form',
     fields: [],
@@ -277,6 +295,12 @@ export function applyPromptToSchema(current, rawPrompt) {
     } else if (/\b(otp|verification\s+code|pin)\b/i.test(stripped)) {
       type = 'element';
       tag = 'el-otp-input';
+    } else if (explicitTag === 'el-dialog' || /\b(dialog|modal)\b/i.test(stripped)) {
+      type = 'dialog';
+      attrs = { title: titleCase(cleanLabel || 'Dialog Title') };
+    } else if (explicitTag === 'el-toast' || explicitTag === 'el-toaster' || /\b(toast|notification)\b/i.test(stripped)) {
+      type = 'toast';
+      attrs = { variant: 'info', title: titleCase(cleanLabel || 'Notification'), description: 'Triggered from form action.' };
     } else if (/\b(number|quantity|amount|budget)\b/i.test(stripped)) {
       type = 'element';
       tag = 'el-number-field';

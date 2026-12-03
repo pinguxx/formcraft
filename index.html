@@ -23,6 +23,7 @@
         </div>
         <div class="starter-pills" role="group" aria-label="Starter templates">
           <el-button size="sm" variant="ghost" data-template="onboarding">Onboarding</el-button>
+          <el-button size="sm" variant="ghost" data-template="enterprise">Enterprise (Complex)</el-button>
           <el-button size="sm" variant="ghost" data-template="bug">Bug Report</el-button>
           <el-button size="sm" variant="ghost" data-template="rsvp">Event RSVP</el-button>
           <el-button size="sm" variant="ghost" data-template="blank">Dynamic Form</el-button>
@@ -179,9 +180,10 @@ renderA2UI(document.getElementById('workspace'), agentPayload);</el-code-block>
 
     <el-command-group heading="Templates" data-page="templates">
       <el-command-item value="tpl:onboarding" data-page="templates">Client Onboarding Form</el-command-item>
+      <el-command-item value="tpl:enterprise" data-page="templates">Enterprise Release &amp; Security Intake (Complex)</el-command-item>
       <el-command-item value="tpl:bug" data-page="templates">Bug Report &amp; Triage</el-command-item>
       <el-command-item value="tpl:rsvp" data-page="templates">Event RSVP</el-command-item>
-      <el-command-item value="tpl:blank" data-page="templates">Blank Canvas</el-command-item>
+      <el-command-item value="tpl:blank" data-page="templates">Dynamic Form (Blank)</el-command-item>
     </el-command-group>
 
     <el-command-group heading="Add Field" data-page="add-field">
@@ -193,6 +195,8 @@ renderA2UI(document.getElementById('workspace'), agentPayload);</el-code-block>
       <el-command-item value="add:textarea" data-page="add-field">Long Text / Notes</el-command-item>
       <el-command-item value="add:file" data-page="add-field">File Dropzone</el-command-item>
       <el-command-item value="add:checkbox" data-page="add-field">Checkbox</el-command-item>
+      <el-command-item value="add:dialog" data-page="add-field">Modal Dialog Trigger (&lt;el-dialog&gt;)</el-command-item>
+      <el-command-item value="add:toast" data-page="add-field">Toast Notification Action (&lt;el-toaster&gt;)</el-command-item>
     </el-command-group>
   </el-command>
 

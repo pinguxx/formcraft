@@ -103,6 +103,50 @@ function ensureElementRegistered(tag) {
 
 function createFieldControl(field) {
   let el;
+  if (field.type === 'dialog') {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex; align-items:center; gap:10px; flex-wrap:wrap;';
+    const btn = document.createElement('el-button');
+    btn.setAttribute('type', 'button');
+    btn.setAttribute('variant', 'secondary');
+    btn.setAttribute('size', 'sm');
+    btn.textContent = field.label || 'Open Dialog';
+
+    const dlg = document.createElement('el-dialog');
+    dlg.setAttribute('title', field.attrs?.title || field.attrs?.heading || field.label || 'Dialog');
+    const body = document.createElement('p');
+    body.style.cssText = 'margin:0 0 12px; line-height:1.5;';
+    body.textContent = field.content || 'Edit this dialog body by clicking Edit on the field row.';
+    dlg.appendChild(body);
+
+    const closeBtn = document.createElement('el-button');
+    closeBtn.setAttribute('slot', 'footer');
+    closeBtn.setAttribute('variant', 'primary');
+    closeBtn.setAttribute('size', 'sm');
+    closeBtn.textContent = 'Close';
+    closeBtn.addEventListener('click', () => dlg.close());
+    dlg.appendChild(closeBtn);
+
+    btn.addEventListener('click', () => dlg.showModal());
+    wrap.appendChild(btn);
+    wrap.appendChild(dlg);
+    return wrap;
+  }
+  if (field.type === 'toast') {
+    const btn = document.createElement('el-button');
+    btn.setAttribute('type', 'button');
+    btn.setAttribute('variant', 'secondary');
+    btn.setAttribute('size', 'sm');
+    btn.textContent = field.label || 'Trigger Toast';
+    btn.addEventListener('click', () => {
+      const variant = field.attrs?.variant || 'info';
+      const fn = typeof toast[variant] === 'function' ? toast[variant] : toast.info;
+      fn(field.attrs?.title || field.label || 'Notification', {
+        description: field.attrs?.description || field.content || '',
+      });
+    });
+    return btn;
+  }
   if (field.type === 'element' && field.tag) {
     ensureElementRegistered(field.tag);
     el = document.createElement(field.tag);
@@ -378,11 +422,30 @@ async function openInspector(fieldId) {
   }
 
   let contentInput = null;
-  if (field.type === 'element' || field.type === 'checkbox') {
+  if (field.type === 'element' || field.type === 'checkbox' || field.type === 'dialog') {
     contentInput = document.createElement('el-input');
     contentInput.setAttribute('value', field.content ?? '');
-    contentInput.setAttribute('placeholder', 'Optional slotted text...');
-    addRow('Text Content (slot)', contentInput);
+    contentInput.setAttribute('placeholder', field.type === 'dialog' ? 'Dialog body text...' : 'Optional slotted text...');
+    addRow(field.type === 'dialog' ? 'Dialog Body Content' : 'Text Content (slot)', contentInput);
+  }
+
+  let toastVariantSel = null;
+  let toastTitleInput = null;
+  let toastDescInput = null;
+  if (field.type === 'toast') {
+    toastVariantSel = document.createElement('el-select');
+    toastVariantSel.setAttribute('options', JSON.stringify(['info', 'success', 'warning', 'danger']));
+    toastVariantSel.setAttribute('value', field.attrs?.variant || 'info');
+    addRow('Toast Variant', toastVariantSel);
+
+    toastTitleInput = document.createElement('el-input');
+    toastTitleInput.setAttribute('value', field.attrs?.title || field.label || '');
+    addRow('Toast Title', toastTitleInput);
+
+    toastDescInput = document.createElement('el-input');
+    toastDescInput.setAttribute('value', field.attrs?.description || '');
+    toastDescInput.setAttribute('placeholder', 'Optional toast description...');
+    addRow('Toast Description', toastDescInput);
   }
 
   // 3. Dynamic CEM Attributes for <tag>
@@ -514,6 +577,9 @@ async function openInspector(fieldId) {
         if (ed.name === 'placeholder') f.placeholder = val || undefined;
       }
     }
+    if (toastVariantSel) nextAttrs.variant = toastVariantSel.value?.value || 'info';
+    if (toastTitleInput) nextAttrs.title = toastTitleInput.value?.value || f.label;
+    if (toastDescInput && toastDescInput.value?.value) nextAttrs.description = toastDescInput.value.value;
     f.attrs = Object.keys(nextAttrs).length > 0 ? nextAttrs : undefined;
 
     renderAll();

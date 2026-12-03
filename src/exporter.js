@@ -35,6 +35,16 @@ function fieldToHtml(f) {
   const req = f.required ? ' required' : '';
   const ph = f.placeholder && !f.attrs?.placeholder ? ` placeholder="${escAttr(f.placeholder)}"` : '';
   const extra = attrsToHtml(f.attrs);
+  if (f.type === 'dialog') {
+    const title = escAttr(f.attrs?.title || f.label);
+    return `  <el-button type="button" variant="secondary" onclick="document.getElementById('${f.id}-dlg').showModal()">${f.label}</el-button>\n  <el-dialog id="${f.id}-dlg" title="${title}">\n    <p>${f.content || ''}</p>\n  </el-dialog>`;
+  }
+  if (f.type === 'toast') {
+    const variant = f.attrs?.variant || 'info';
+    const title = escAttr(f.attrs?.title || f.label);
+    const desc = escAttr(f.attrs?.description || '');
+    return `  <el-button type="button" variant="secondary" onclick="toast.${variant}('${title}', { description: '${desc}' })">${f.label}</el-button>`;
+  }
   if (f.type === 'element' && f.tag) {
     const inner = f.content ? f.content : '';
     return `  <label>${f.label}\n    <${f.tag} name="${f.name}"${req}${extra}>${inner}</${f.tag}>\n  </label>`;

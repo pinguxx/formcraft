@@ -11,6 +11,8 @@ export function getFieldTag(field) {
     textarea: 'el-textarea',
     file: 'el-dropzone',
     checkbox: 'el-checkbox',
+    dialog: 'el-dialog',
+    toast: 'el-toast',
   };
   return map[field.type] || 'el-input';
 }
