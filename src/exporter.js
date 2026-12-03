@@ -2,9 +2,19 @@ function escAttr(s) {
   return String(s ?? '').replace(/"/g, '&quot;');
 }
 
+function tagToReactName(tag) {
+  return String(tag || 'el-input')
+    .split('-')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('');
+}
+
 function fieldToHtml(f) {
   const req = f.required ? ' required' : '';
   const ph = f.placeholder ? ` placeholder="${escAttr(f.placeholder)}"` : '';
+  if (f.type === 'element' && f.tag) {
+    return `  <label>${f.label}\n    <${f.tag} name="${f.name}"${req}></${f.tag}>\n  </label>`;
+  }
   if (f.type === 'date') {
     const min = f.min ? ` min="${escAttr(f.min)}"` : '';
     const max = f.max ? ` max="${escAttr(f.max)}"` : '';
@@ -36,6 +46,11 @@ export function exportFormCode(schema, format = 'html') {
     const imports = new Set(['ElForm', 'ElButton']);
     const lines = schema.fields.map((f) => {
       const req = f.required ? ' required' : '';
+      if (f.type === 'element' && f.tag) {
+        const comp = tagToReactName(f.tag);
+        imports.add(comp);
+        return `      <label>${f.label}<${comp} name="${f.name}"${req} /></label>`;
+      }
       if (f.type === 'date') {
         imports.add('ElDatepicker');
         const min = f.min ? ` min="${f.min}"` : '';

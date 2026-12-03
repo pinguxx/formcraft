@@ -89,9 +89,41 @@ function renderOutline() {
   outlineTree.appendChild(rootNode);
 }
 
+let fullCatalogPromise = null;
+function ensureElementRegistered(tag) {
+  if (!tag || customElements.get(tag)) return;
+  if (!fullCatalogPromise) {
+    fullCatalogPromise = import('@wcomp/elementum').catch(() => {});
+  }
+}
+
 function createFieldControl(field) {
   let el;
-  if (field.type === 'date') {
+  if (field.type === 'element' && field.tag) {
+    ensureElementRegistered(field.tag);
+    el = document.createElement(field.tag);
+    if (field.tag === 'el-slider') {
+      el.setAttribute('min', '0');
+      el.setAttribute('max', '100');
+      el.setAttribute('value', '50');
+    } else if (field.tag === 'el-rating') {
+      el.setAttribute('max', '5');
+      el.setAttribute('value', '4');
+    } else if (field.tag === 'el-progress') {
+      el.setAttribute('value', '65');
+    } else if (field.tag === 'el-switch') {
+      el.textContent = field.label;
+    } else if (field.tag === 'el-callout' || field.tag === 'el-alert') {
+      el.setAttribute('variant', 'info');
+      el.textContent = field.label;
+    } else if (field.tag === 'el-badge' || field.tag === 'el-chip' || field.tag === 'el-button') {
+      el.textContent = field.label;
+    } else if (field.tag === 'el-number-field') {
+      el.setAttribute('value', '1');
+    } else if (field.tag === 'el-otp-input') {
+      el.setAttribute('length', '6');
+    }
+  } else if (field.type === 'date') {
     el = document.createElement('el-datepicker');
     if (field.min) el.setAttribute('min', field.min);
     if (field.max) el.setAttribute('max', field.max);

@@ -32,9 +32,19 @@ export const TEMPLATES = {
     ],
   },
   blank: {
-    title: 'Untitled Form',
+    title: 'Dynamic Form',
     fields: [],
   },
+};
+
+const TAG_TO_FIELD_TYPE = {
+  'el-input': 'text',
+  'el-datepicker': 'date',
+  'el-select': 'select',
+  'el-autocomplete': 'tags',
+  'el-textarea': 'textarea',
+  'el-dropzone': 'file',
+  'el-checkbox': 'checkbox',
 };
 
 function slugify(str) {
@@ -51,17 +61,19 @@ function titleCase(str) {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+function tagToLabel(tag) {
+  return titleCase(tag.replace(/^el-/, '').replace(/-/g, ' '));
+}
+
 /**
  * Deterministic natural-language incremental form schema parser.
- * Understands commands like:
- * - "title: Vendor Intake"
+ * Understands both plain English AND any explicit Elementum tag (`el-*`):
+ * - "el-input for name" -> <el-input name="name"> labeled "Name"
+ * - "add el-rating for satisfaction" -> <el-rating> labeled "Satisfaction"
+ * - "add el-slider for budget" / "add el-otp-input for verification code"
  * - "add start date between 2026-01-01 and 2026-12-31"
  * - "add plan select (Starter, Pro, Enterprise)"
- * - "add country select"
- * - "add skills tags"
- * - "add contract upload"
- * - "require email" / "optional notes"
- * - "remove tags"
+ * - "require email" / "optional notes" / "remove tags" / "title: Vendor Intake"
  */
 export function applyPromptToSchema(current, rawPrompt) {
   const prompt = String(rawPrompt || '').trim();
@@ -71,15 +83,12 @@ export function applyPromptToSchema(current, rawPrompt) {
   let fields = current.fields.map((f) => ({ ...f, options: f.options ? [...f.options] : undefined }));
   const actions = [];
 
-  // Split on commas or " and " outside parentheses
   const clauses = prompt
     .split(/,(?![^()]*\))|;|\n/)
     .map((s) => s.trim())
     .filter(Boolean);
 
   for (const clause of clauses) {
-    const lower = clause.toLowerCase();
-
     // 1. Rename title
     const titleMatch = /^(?:title|rename(?:\s+form)?(?:\s+to)?)\s*[:\-]?\s*(.+)$/i.exec(clause);
     if (titleMatch) {
@@ -94,7 +103,10 @@ export function applyPromptToSchema(current, rawPrompt) {
       const target = removeMatch[1].trim().toLowerCase();
       const before = fields.length;
       fields = fields.filter(
-        (f) => !f.label.toLowerCase().includes(target) && !f.name.toLowerCase().includes(target)
+        (f) =>
+          !f.label.toLowerCase().includes(target) &&
+          !f.name.toLowerCase().includes(target) &&
+          !(f.tag && f.tag.toLowerCase().includes(target))
       );
       if (fields.length < before) actions.push(`removed "${removeMatch[1].trim()}"`);
       continue;
@@ -115,9 +127,13 @@ export function applyPromptToSchema(current, rawPrompt) {
       continue;
     }
 
-    // 4. Add field (explicit "add ..." or bare description)
-    const stripped = clause.replace(/^(?:add|include|with|create)\s+(?:a\s+|an\s+)?/i, '').trim();
+    // 4. Add field or arbitrary <el-*> component
+    const stripped = clause.replace(/^(?:add|include|with|create|insert)\s+(?:a\s+|an\s+)?/i, '').trim();
     const required = /\brequired\b/i.test(stripped);
+
+    // Extract explicit <el-*> tag first (before stripping keywords like "input" or "select")
+    const tagMatch = /\b(el-[a-z][a-z0-9-]*)\b/i.exec(stripped);
+    const explicitTag = tagMatch ? tagMatch[1].toLowerCase() : null;
 
     // Extract options in parentheses: "(Option A, Option B)"
     let options;
@@ -136,13 +152,29 @@ export function applyPromptToSchema(current, rawPrompt) {
     }
 
     let cleanLabel = stripped
+      .replace(/\b(el-[a-z][a-z0-9-]*)\b/gi, '')
       .replace(/\([^)]*\)/g, '')
       .replace(/between\s+\d{4}-\d{2}-\d{2}\s+(?:and|to|-)\s+\d{4}-\d{2}-\d{2}/gi, '')
-      .replace(/\b(?:required|optional|field|input|select|dropdown|picker|datepicker|textarea|upload|dropzone|checkbox|tags|autocomplete)\b/gi, '')
+      .replace(/\b(?:required|optional|field|input|select|dropdown|picker|datepicker|textarea|upload|dropzone|checkbox|tags|autocomplete|switch|slider|rating|otp|number)\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^(?:for|called|named|labeled|labelled|with\s+label|of|:|-)\s+/i, '')
       .trim();
 
     let type = 'text';
-    if (/\b(date|datepicker|deadline|birthday|launch|start|arrival)\b/i.test(stripped) || min || max) {
+    let tag;
+
+    if (explicitTag) {
+      if (TAG_TO_FIELD_TYPE[explicitTag]) {
+        type = TAG_TO_FIELD_TYPE[explicitTag];
+        if (type === 'text' && /\b(email|e-mail)\b/i.test(stripped)) type = 'email';
+        if (type === 'select' && !options) options = ['Option A', 'Option B', 'Option C'];
+        if (type === 'tags' && !options) options = ['Frontend', 'Backend', 'Design', 'DevOps'];
+      } else {
+        type = 'element';
+        tag = explicitTag;
+      }
+    } else if (/\b(date|datepicker|deadline|birthday|launch|start|arrival)\b/i.test(stripped) || min || max) {
       type = 'date';
     } else if (/\b(email|e-mail)\b/i.test(stripped)) {
       type = 'email';
@@ -162,9 +194,26 @@ export function applyPromptToSchema(current, rawPrompt) {
       type = 'textarea';
     } else if (/\b(checkbox|agree|terms|consent|subscribe|guest)\b/i.test(stripped)) {
       type = 'checkbox';
+    } else if (/\b(switch|toggle)\b/i.test(stripped)) {
+      type = 'element';
+      tag = 'el-switch';
+    } else if (/\b(slider|range)\b/i.test(stripped)) {
+      type = 'element';
+      tag = 'el-slider';
+    } else if (/\b(rating|stars)\b/i.test(stripped)) {
+      type = 'element';
+      tag = 'el-rating';
+    } else if (/\b(otp|verification\s+code|pin)\b/i.test(stripped)) {
+      type = 'element';
+      tag = 'el-otp-input';
+    } else if (/\b(number|quantity|amount|budget)\b/i.test(stripped)) {
+      type = 'element';
+      tag = 'el-number-field';
     }
 
-    if (!cleanLabel) cleanLabel = titleCase(type);
+    if (!cleanLabel) {
+      cleanLabel = tag ? tagToLabel(tag) : titleCase(type);
+    }
     const label = titleCase(cleanLabel);
     const baseName = slugify(label);
     let name = baseName;
@@ -178,13 +227,14 @@ export function applyPromptToSchema(current, rawPrompt) {
       name,
       label,
       type,
+      tag,
       required,
       min: min || undefined,
       max: max || undefined,
       options,
       placeholder: type === 'email' ? 'name@company.com' : type === 'text' ? `Enter ${label.toLowerCase()}...` : undefined,
     });
-    actions.push(`added ${label} (${type})`);
+    actions.push(`added ${label} (${tag || type})`);
   }
 
   return {
