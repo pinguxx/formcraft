@@ -271,6 +271,71 @@ body {
   color: var(--el-text-secondary, #475569);
 }
 
+.section-intro {
+  margin-bottom: 16px;
+}
+
+.section-intro h3 {
+  margin: 0 0 4px;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.data-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.source-card,
+.guide-card {
+  background: var(--el-surface-card, #ffffff);
+  border: 1px solid var(--el-surface-border, #e2e8f0);
+  border-radius: var(--el-radius-lg, 12px);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.source-card-head,
+.guide-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.source-card h4,
+.guide-card h4 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.source-url {
+  font-family: var(--el-font-mono, ui-monospace, monospace);
+  font-size: 0.75rem;
+  color: var(--el-text-muted, #64748b);
+  word-break: break-all;
+  background: var(--el-surface-muted, #f3f4f6);
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+
+.source-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+
+.agent-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
 @media (max-width: 820px) {
   .workbench-grid {
     grid-template-columns: 1fr;

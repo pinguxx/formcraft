@@ -72,6 +72,70 @@
             </div>
             <el-table id="subs-table" virtual row-height="44" selectable hover striped></el-table>
           </el-tab>
+
+          <el-tab value="data" label="Data Sources">
+            <div class="section-intro">
+              <h3>Available Datasets &amp; Free Live APIs</h3>
+              <p class="subtitle">Use these in prompts (e.g. <code>add multiselect for github repos</code>) or click to add directly. You can also paste any custom JSON endpoint URL inside <strong>Edit → url</strong>.</p>
+            </div>
+            <div id="data-sources-grid" class="data-grid"></div>
+          </el-tab>
+
+          <el-tab value="agent" label="Connect Your Agent">
+            <div class="agent-guide">
+              <div class="section-intro">
+                <h3>Build Live Apps with Your Own AI Agent</h3>
+                <p class="subtitle">FormCraft uses Elementum's open component contract. Connect Claude Code, Cursor, Windsurf, or any custom LLM agent to <code>@wcomp/elementum</code> using MCP, A2UI, or WebMCP.</p>
+              </div>
+
+              <div class="guide-card">
+                <div class="guide-card-head">
+                  <h4>1. Connect via MCP (Claude Code, Cursor, Windsurf)</h4>
+                  <el-badge variant="primary">Zero setup</el-badge>
+                </div>
+                <p class="subtitle">Gives your agent live schema lookup (<code>get_component_schema</code>), snippet generation, and WCAG 2.2 AA linting across all 115 components.</p>
+                <el-code-block language="json">{
+  "mcpServers": {
+    "elementum": {
+      "url": "https://elementum-sage.vercel.app/api/mcp"
+    }
+  }
+}</el-code-block>
+                <p class="subtitle">Or run locally via stdio: <code>npx -y @wcomp/elementum elementum-mcp</code></p>
+              </div>
+
+              <div class="guide-card">
+                <div class="guide-card-head">
+                  <h4>2. Stream Live UI from Your Agent (A2UI)</h4>
+                  <el-badge variant="secondary">@wcomp/elementum/a2ui</el-badge>
+                </div>
+                <p class="subtitle">Have your LLM return structured A2UI JSON and mount real, interactive Elementum components into any page with zero framework lock-in:</p>
+                <el-code-block language="javascript">import '@wcomp/elementum/tokens.css';
+import '@wcomp/elementum';
+import { renderA2UI } from '@wcomp/elementum/a2ui';
+
+// Pass the JSON payload streamed by your agent:
+renderA2UI(document.getElementById('workspace'), agentPayload);</el-code-block>
+              </div>
+
+              <div class="guide-card">
+                <div class="guide-card-head">
+                  <h4>3. Expose Your Form as a Browser Tool (WebMCP)</h4>
+                  <el-badge variant="success">Browser-native</el-badge>
+                </div>
+                <p class="subtitle">Add <code>toolname</code> and <code>tooldescription</code> to any <code>&lt;el-form&gt;</code> so browser agents can discover and submit it directly:</p>
+                <el-code-block language="html">&lt;el-form toolname="create_onboarding" tooldescription="Submit client onboarding"&gt;
+  &lt;el-input name="company" required&gt;&lt;/el-input&gt;
+  &lt;el-datepicker name="start_date" min="2026-01-01" max="2026-12-31"&gt;&lt;/el-datepicker&gt;
+  &lt;el-button type="submit" variant="primary"&gt;Submit&lt;/el-button&gt;
+&lt;/el-form&gt;
+&lt;script type="module"&gt;
+  import { registerWebMCP } from '@wcomp/elementum/agent';
+  registerWebMCP(document.body);
+&lt;/script&gt;</el-code-block>
+              </div>
+            </div>
+          </el-tab>
         </el-tabs>
       </section>
     </div>

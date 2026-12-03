@@ -1,3 +1,5 @@
+import { matchDataSource } from './data-sources.js';
+
 export const TEMPLATES = {
   onboarding: {
     title: 'Client Onboarding Form',
@@ -163,16 +165,42 @@ export function applyPromptToSchema(current, rawPrompt) {
 
     let type = 'text';
     let tag;
+    let attrs;
+    const matchedSource = matchDataSource(stripped);
+    const wantsMulti = /\b(multiselect|multi-select|multi\s+select|tags|chips)\b/i.test(stripped);
 
     if (explicitTag) {
       if (TAG_TO_FIELD_TYPE[explicitTag]) {
         type = TAG_TO_FIELD_TYPE[explicitTag];
         if (type === 'text' && /\b(email|e-mail)\b/i.test(stripped)) type = 'email';
-        if (type === 'select' && !options) options = ['Option A', 'Option B', 'Option C'];
-        if (type === 'tags' && !options) options = ['Frontend', 'Backend', 'Design', 'DevOps'];
+        if (type === 'select' && !options) options = matchedSource?.options || ['Option A', 'Option B', 'Option C'];
+        if (type === 'tags') {
+          if (matchedSource?.kind === 'remote') {
+            attrs = {
+              url: matchedSource.url,
+              'query-param': matchedSource.queryParam,
+              'label-key': matchedSource.labelKey,
+              'value-key': matchedSource.valueKey,
+            };
+          } else if (!options) {
+            options = matchedSource?.options || ['Frontend', 'Backend', 'Design', 'DevOps'];
+          }
+        }
       } else {
         type = 'element';
         tag = explicitTag;
+      }
+    } else if (wantsMulti || (matchedSource?.kind === 'remote') || /\b(tags|skills|autocomplete|chips)\b/i.test(stripped)) {
+      type = 'tags';
+      if (matchedSource?.kind === 'remote') {
+        attrs = {
+          url: matchedSource.url,
+          'query-param': matchedSource.queryParam,
+          'label-key': matchedSource.labelKey,
+          'value-key': matchedSource.valueKey,
+        };
+      } else {
+        options = options || matchedSource?.options || ['Frontend', 'Backend', 'Design', 'DevOps', 'Security'];
       }
     } else if (/\b(date|datepicker|deadline|birthday|launch|start|arrival)\b/i.test(stripped) || min || max) {
       type = 'date';
@@ -181,13 +209,10 @@ export function applyPromptToSchema(current, rawPrompt) {
     } else if (/\b(select|dropdown|tier|plan|country|priority|status|severity)\b/i.test(stripped) || options) {
       type = 'select';
       if (!options) {
-        if (/country/i.test(stripped)) options = ['Brazil', 'Cameroon', 'Canada', 'Germany', 'Japan', 'United States'];
+        if (matchedSource?.options) options = [...matchedSource.options];
         else if (/priority|severity/i.test(stripped)) options = ['Low', 'Medium', 'High', 'Critical'];
         else options = ['Option A', 'Option B', 'Option C'];
       }
-    } else if (/\b(tags|skills|autocomplete|chips)\b/i.test(stripped)) {
-      type = 'tags';
-      options = options || ['Frontend', 'Backend', 'Design', 'DevOps', 'Security'];
     } else if (/\b(file|upload|attachment|contract|resume|dropzone|pdf)\b/i.test(stripped)) {
       type = 'file';
     } else if (/\b(notes|description|bio|comments|message|textarea|details|steps)\b/i.test(stripped)) {
@@ -211,8 +236,9 @@ export function applyPromptToSchema(current, rawPrompt) {
       tag = 'el-number-field';
     }
 
+    cleanLabel = cleanLabel.replace(/\b(?:multiselect|multi-select|multi\s+select)\b/gi, '').replace(/\s+/g, ' ').trim();
     if (!cleanLabel) {
-      cleanLabel = tag ? tagToLabel(tag) : titleCase(type);
+      cleanLabel = matchedSource ? matchedSource.name : tag ? tagToLabel(tag) : titleCase(type);
     }
     const label = titleCase(cleanLabel);
     const baseName = slugify(label);
@@ -228,13 +254,14 @@ export function applyPromptToSchema(current, rawPrompt) {
       label,
       type,
       tag,
+      attrs,
       required,
       min: min || undefined,
       max: max || undefined,
       options,
       placeholder: type === 'email' ? 'name@company.com' : type === 'text' ? `Enter ${label.toLowerCase()}...` : undefined,
     });
-    actions.push(`added ${label} (${tag || type})`);
+    actions.push(`added ${label} (${matchedSource?.kind === 'remote' ? `live API: ${matchedSource.name}` : tag || type})`);
   }
 
   return {

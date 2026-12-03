@@ -22,10 +22,12 @@ import '@wcomp/elementum/components/el-dropdown.js';
 import '@wcomp/elementum/components/el-popover.js';
 import '@wcomp/elementum/components/el-code-block.js';
 import '@wcomp/elementum/components/el-command.js';
+import '@wcomp/elementum/components/el-badge.js';
 import { toast } from '@wcomp/elementum/components/el-toast.js';
 import { TEMPLATES, applyPromptToSchema } from './parser.js';
 import { exportFormCode } from './exporter.js';
 import { getFieldTag, getComponentSchema, parseAttrControl } from './schema-inspector.js';
+import { DATA_SOURCES } from './data-sources.js';
 
 const STORAGE_SCHEMA = 'formcraft:schema:v1';
 const STORAGE_SUBS = 'formcraft:subs:v1';
@@ -135,8 +137,10 @@ function createFieldControl(field) {
   } else if (field.type === 'tags') {
     el = document.createElement('el-autocomplete');
     el.setAttribute('multiple', '');
-    el.setAttribute('placeholder', 'Type to filter tags...');
-    el.setAttribute('options', JSON.stringify((field.options || []).map((o) => ({ label: o, value: o }))));
+    el.setAttribute('placeholder', field.attrs?.url ? 'Type to search live API...' : 'Type to filter tags...');
+    if (Array.isArray(field.options) && field.options.length > 0) {
+      el.setAttribute('options', JSON.stringify(field.options.map((o) => ({ label: o, value: o }))));
+    }
   } else if (field.type === 'textarea') {
     el = document.createElement('el-textarea');
     if (field.placeholder) el.setAttribute('placeholder', field.placeholder);
@@ -306,6 +310,30 @@ async function openInspector(fieldId) {
   const skipAttrs = new Set(['name', 'required', 'options']);
   const cemAttrs = (compSchema.attributes || []).filter((a) => !skipAttrs.has(a.name));
   const attrEditors = [];
+
+  if (tag === 'el-autocomplete') {
+    const presetSel = document.createElement('el-select');
+    const remoteSources = DATA_SOURCES.filter((d) => d.kind === 'remote');
+    presetSel.setAttribute('placeholder', 'Pick a free live API...');
+    presetSel.setAttribute(
+      'options',
+      JSON.stringify(remoteSources.map((d) => ({ label: d.name, value: d.id })))
+    );
+    presetSel.addEventListener('change', (e) => {
+      const ds = remoteSources.find((d) => d.id === e.detail?.value);
+      if (!ds) return;
+      const setEd = (attrName, val) => {
+        const ed = attrEditors.find((x) => x.name === attrName);
+        if (ed?.el?.value) ed.el.value.value = val;
+      };
+      setEd('url', ds.url);
+      setEd('query-param', ds.queryParam);
+      setEd('label-key', ds.labelKey);
+      setEd('value-key', ds.valueKey);
+      toast.info(`Filled ${ds.name} endpoint — click Apply`);
+    });
+    addRow('Quick Connect Remote API', presetSel, 'Or edit url / query-param / label-key / value-key below for any JSON API.');
+  }
 
   if (cemAttrs.length > 0) {
     const secTitle = document.createElement('div');
@@ -570,4 +598,99 @@ cmdPalette.addEventListener('select', (e) => {
   }
 });
 
+// 7. Data Sources tab: show available built-in & free live APIs with 1-click add
+function addFieldFromDataSource(ds, multiple = true) {
+  const baseName = ds.id.replace(/[^a-z0-9]+/g, '_');
+  let name = baseName;
+  let n = 2;
+  while (schema.fields.some((f) => f.name === name)) name = `${baseName}_${n++}`;
+
+  const field =
+    ds.kind === 'remote'
+      ? {
+          id: name,
+          name,
+          label: ds.name,
+          type: 'tags',
+          attrs: {
+            url: ds.url,
+            'query-param': ds.queryParam,
+            'label-key': ds.labelKey,
+            'value-key': ds.valueKey,
+            ...(multiple ? { multiple: true } : { multiple: false }),
+          },
+        }
+      : {
+          id: name,
+          name,
+          label: ds.name,
+          type: multiple ? 'tags' : 'select',
+          options: [...ds.options],
+        };
+
+  schema.fields = [...schema.fields, field];
+  renderAll();
+  const tabs = document.getElementById('main-tabs');
+  if (tabs) tabs.setAttribute('value', 'live');
+  toast.success(`Added "${ds.name}" (${ds.kind === 'remote' ? 'Live API' : 'Built-in'})`);
+}
+
+function renderDataSources() {
+  const grid = document.getElementById('data-sources-grid');
+  if (!grid) return;
+  grid.innerHTML = '';
+
+  for (const ds of DATA_SOURCES) {
+    const card = document.createElement('div');
+    card.className = 'source-card';
+
+    const head = document.createElement('div');
+    head.className = 'source-card-head';
+    const h4 = document.createElement('h4');
+    h4.textContent = ds.name;
+    const badge = document.createElement('el-badge');
+    badge.setAttribute('variant', ds.kind === 'remote' ? 'primary' : 'secondary');
+    badge.textContent = ds.badge;
+    head.appendChild(h4);
+    head.appendChild(badge);
+
+    const desc = document.createElement('p');
+    desc.className = 'subtitle';
+    desc.textContent = ds.description;
+
+    const meta = document.createElement('div');
+    meta.className = 'source-url';
+    meta.textContent =
+      ds.kind === 'remote'
+        ? `${ds.url}?${ds.queryParam}={query}`
+        : `${ds.options.slice(0, 5).join(', ')} (+${Math.max(0, ds.options.length - 5)} more)`;
+
+    const actions = document.createElement('div');
+    actions.className = 'source-actions';
+
+    const multiBtn = document.createElement('el-button');
+    multiBtn.setAttribute('size', 'sm');
+    multiBtn.setAttribute('variant', 'primary');
+    multiBtn.textContent = '+ Multi-Select';
+    multiBtn.addEventListener('click', () => addFieldFromDataSource(ds, true));
+
+    const singleBtn = document.createElement('el-button');
+    singleBtn.setAttribute('size', 'sm');
+    singleBtn.setAttribute('variant', 'ghost');
+    singleBtn.textContent = ds.kind === 'remote' ? '+ Live Search' : '+ Select';
+    singleBtn.addEventListener('click', () => addFieldFromDataSource(ds, false));
+
+    actions.appendChild(multiBtn);
+    actions.appendChild(singleBtn);
+
+    card.appendChild(head);
+    card.appendChild(desc);
+    card.appendChild(meta);
+    card.appendChild(actions);
+    grid.appendChild(card);
+  }
+}
+
+renderDataSources();
 renderAll();
+
