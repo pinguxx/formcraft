@@ -448,8 +448,16 @@ async function openInspector(fieldId) {
     addRow('Toast Description', toastDescInput);
   }
 
+  let inputTypeSel = null;
+  if (tag === 'el-input') {
+    inputTypeSel = document.createElement('el-select');
+    inputTypeSel.setAttribute('options', JSON.stringify(['text', 'email', 'password', 'tel', 'url', 'number', 'search', 'date', 'time']));
+    inputTypeSel.setAttribute('value', field.attrs?.type || (field.type === 'email' ? 'email' : 'text'));
+    addRow('Input Type', inputTypeSel, 'Native HTML input type (password masks input, tel opens phone keypad on mobile).');
+  }
+
   // 3. Dynamic CEM Attributes for <tag>
-  const skipAttrs = new Set(['name', 'required', 'options']);
+  const skipAttrs = new Set(['name', 'required', 'options', ...(tag === 'el-input' ? ['type'] : [])]);
   const cemAttrs = (compSchema.attributes || []).filter((a) => !skipAttrs.has(a.name));
   const attrEditors = [];
 
@@ -576,6 +584,11 @@ async function openInspector(fieldId) {
         if (ed.name === 'max') f.max = val || undefined;
         if (ed.name === 'placeholder') f.placeholder = val || undefined;
       }
+    }
+    if (inputTypeSel) {
+      const t = inputTypeSel.value?.value || 'text';
+      if (t !== 'text') nextAttrs.type = t;
+      if (f.type === 'email' && t !== 'email') f.type = 'text';
     }
     if (toastVariantSel) nextAttrs.variant = toastVariantSel.value?.value || 'info';
     if (toastTitleInput) nextAttrs.title = toastTitleInput.value?.value || f.label;
