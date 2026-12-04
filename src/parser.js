@@ -3,6 +3,7 @@ import { matchDataSource } from './data-sources.js';
 export const TEMPLATES = {
   onboarding: {
     title: 'Client Onboarding Form',
+    prompt: 'title: Client Onboarding Form, company name, work email, kickoff date between 2026-01-01 and 2026-12-31, plan tier select (Starter, Pro, Enterprise), project tags (Design System, Web Components, Migration, Accessibility, AI Agents), signed MSA file upload, project goals textarea',
     fields: [
       { id: 'company', name: 'company', label: 'Company Name', type: 'text', placeholder: 'Acme Corp', required: true },
       { id: 'email', name: 'email', label: 'Work Email', type: 'email', placeholder: 'alex@acme.com', required: true },
@@ -15,6 +16,7 @@ export const TEMPLATES = {
   },
   bug: {
     title: 'Bug Report & Triage',
+    prompt: 'title: Bug Report & Triage, summary, severity select (Critical, High, Medium, Low), detected date between 2025-01-01 and 2026-12-31, affected components tags (el-table, el-datepicker, el-dialog, el-select, el-autocomplete, el-command), reproduction steps textarea',
     fields: [
       { id: 'summary', name: 'summary', label: 'Summary', type: 'text', placeholder: 'Short description of the issue', required: true },
       { id: 'severity', name: 'severity', label: 'Severity', type: 'select', options: ['Critical', 'High', 'Medium', 'Low'], required: true },
@@ -25,6 +27,7 @@ export const TEMPLATES = {
   },
   rsvp: {
     title: 'Event RSVP',
+    prompt: 'title: Event RSVP, full name, email, arrival date between 2026-06-01 and 2026-06-15, dietary preference select (None, Vegetarian, Vegan, Gluten-Free), bringing a guest checkbox',
     fields: [
       { id: 'full_name', name: 'full_name', label: 'Full Name', type: 'text', placeholder: 'Jane Doe', required: true },
       { id: 'email', name: 'email', label: 'Email', type: 'email', placeholder: 'jane@example.com', required: true },
@@ -35,6 +38,7 @@ export const TEMPLATES = {
   },
   enterprise: {
     title: 'Enterprise Release & Security Intake',
+    prompt: 'title: Enterprise Release & Security Intake, el-callout for SOC2 Pre-Release Check, release name, security owner email, target deploy date between 2026-01-01 and 2026-12-31, risk tier select (Tier 0 — Critical, Tier 1 — High, Tier 2 — Standard, Tier 3 — Low), affected github repositories, el-slider for Canary Rollout %, el-rating for Readiness Confidence, el-otp-input for Approval MFA Code, pen-test audit report file upload, dialog for Review Rollback & SLA Modal, toast for Fire Dry-Run Approval Toast, I confirm rollback playbooks are verified checkbox',
     fields: [
       { id: 'compliance_note', name: 'compliance_note', label: 'SOC2 Pre-Release Check', type: 'element', tag: 'el-callout', content: 'All Tier 0/1 releases require a target deploy window, GitHub repo link, and MFA sign-off code.', attrs: { variant: 'info' } },
       { id: 'release_name', name: 'release_name', label: 'Release Name', type: 'text', placeholder: 'v2.4.0 — Payments Cutover', required: true },
@@ -53,6 +57,7 @@ export const TEMPLATES = {
   },
   blank: {
     title: 'Dynamic Form',
+    prompt: '',
     fields: [],
   },
 };
@@ -100,13 +105,22 @@ export function applyPromptToSchema(current, rawPrompt) {
   if (!prompt) return { schema: current, summary: '' };
 
   let title = current.title;
-  let fields = current.fields.map((f) => ({ ...f, options: f.options ? [...f.options] : undefined }));
-  const actions = [];
-
+  const previousByName = new Map(current.fields.map((f) => [f.name, f]));
   const clauses = prompt
     .split(/,(?![^()]*\))|;|\n/)
     .map((s) => s.trim())
     .filter(Boolean);
+
+  const INCREMENTAL_VERB_RE = /^(?:add|insert|remove|delete|drop|move|require|make\s+required|optional|make\s+optional)\b/i;
+  const TITLE_ONLY_RE = /^(?:title|rename(?:\s+form)?(?:\s+to)?)\s*[:\-]?\s*(.+)$/i;
+  const isIncrementalEdit =
+    clauses.every((c) => INCREMENTAL_VERB_RE.test(c)) ||
+    (clauses.length === 1 && TITLE_ONLY_RE.test(clauses[0]));
+
+  let fields = isIncrementalEdit
+    ? current.fields.map((f) => ({ ...f, options: f.options ? [...f.options] : undefined }))
+    : [];
+  const actions = [];
 
   for (const clause of clauses) {
     // 1. Rename title
@@ -304,6 +318,15 @@ export function applyPromptToSchema(current, rawPrompt) {
     } else if (/\b(number|quantity|amount|budget)\b/i.test(stripped)) {
       type = 'element';
       tag = 'el-number-field';
+    } else if (/\b(password|passcode|secret)\b/i.test(stripped)) {
+      type = 'text';
+      attrs = { ...(attrs || {}), type: 'password' };
+    } else if (/\b(phone|tel|mobile)\b/i.test(stripped)) {
+      type = 'text';
+      attrs = { ...(attrs || {}), type: 'tel' };
+    } else if (/\b(url|website|homepage)\b/i.test(stripped)) {
+      type = 'text';
+      attrs = { ...(attrs || {}), type: 'url' };
     }
 
     cleanLabel = cleanLabel.replace(/\b(?:multiselect|multi-select|multi\s+select)\b/gi, '').replace(/\s+/g, ' ').trim();
@@ -318,29 +341,34 @@ export function applyPromptToSchema(current, rawPrompt) {
       name = `${baseName}_${suffix++}`;
     }
 
+    const prev = !isIncrementalEdit ? previousByName.get(name) : null;
+    const mergedAttrs = prev?.attrs || attrs ? { ...(prev?.attrs || {}), ...(attrs || {}) } : undefined;
     const newField = {
       id: name,
       name,
       label,
       type,
       tag,
-      attrs,
-      required,
-      min: min || undefined,
-      max: max || undefined,
-      options,
-      placeholder: type === 'email' ? 'name@company.com' : type === 'text' ? `Enter ${label.toLowerCase()}...` : undefined,
+      content: prev?.content,
+      attrs: mergedAttrs,
+      required: required || Boolean(prev?.required),
+      min: min || prev?.min || undefined,
+      max: max || prev?.max || undefined,
+      options: options || prev?.options,
+      placeholder: prev?.placeholder || (type === 'email' ? 'name@company.com' : type === 'text' ? `Enter ${label.toLowerCase()}...` : undefined),
     };
     if (insertAt !== null) {
       fields.splice(insertAt, 0, newField);
     } else {
       fields.push(newField);
     }
-    actions.push(`added ${label} (${matchedSource?.kind === 'remote' ? `live API: ${matchedSource.name}` : tag || type})`);
+    actions.push(`${isIncrementalEdit ? 'added' : 'synced'} ${label} (${matchedSource?.kind === 'remote' ? `live API: ${matchedSource.name}` : tag || type})`);
   }
 
   return {
     schema: { title, fields },
-    summary: actions.length > 0 ? actions.join(', ') : 'No changes detected',
+    summary: isIncrementalEdit
+      ? (actions.length > 0 ? actions.join(', ') : 'No changes detected')
+      : `updated ${fields.length} field${fields.length === 1 ? '' : 's'}`,
   };
 }

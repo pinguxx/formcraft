@@ -625,6 +625,14 @@ function refreshExportModal() {
   exportCode.textContent = exportFormCode(schema, exportFormat);
 }
 
+function setPromptText(text) {
+  requestAnimationFrame(() => {
+    if (promptBar.value) promptBar.value.value = text;
+    const ta = promptBar.shadowRoot?.querySelector('textarea');
+    if (ta) ta.value = text;
+  });
+}
+
 // 1. Prompt bar: write the form as you go (keep prompt text so users can refine it)
 promptBar.addEventListener('submit', (e) => {
   const text = e.detail?.value || promptBar.value?.value || '';
@@ -633,19 +641,17 @@ promptBar.addEventListener('submit', (e) => {
   schema = next;
   renderAll();
   toast.success(`Updated form: ${summary}`);
-  requestAnimationFrame(() => {
-    if (promptBar.value) promptBar.value.value = text;
-    const ta = promptBar.shadowRoot?.querySelector('textarea');
-    if (ta) ta.value = text;
-  });
+  setPromptText(text);
 });
 
-// 2. Starter template pills
+// 2. Starter template pills (also populate prompt bar with the generating prompt)
 document.querySelectorAll('[data-template]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const key = btn.getAttribute('data-template');
-    schema = structuredClone(TEMPLATES[key]);
+    const tmpl = TEMPLATES[key];
+    schema = structuredClone(tmpl);
     renderAll();
+    setPromptText(tmpl.prompt || '');
     toast.info(`Loaded ${schema.title}`);
   });
 });
@@ -862,4 +868,6 @@ function renderDataSources() {
 
 renderDataSources();
 renderAll();
+setPromptText(schema.prompt ?? TEMPLATES.onboarding.prompt);
+
 
